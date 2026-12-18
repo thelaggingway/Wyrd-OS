@@ -1,0 +1,47 @@
+name: Model catalog
+
+# The providers' new models (packages/providers/src/catalog.ts): once a day, the models OpenRouter's public list
+# (no key, no paid call) has that the catalog lacks, with their prices and windows (`bun scripts/model-catalog.ts`),
+# Wyrd-OS (MODIFICATIONS.md): a patch for review, not a PR. Check prices and tiers before applying it.
+on:
+  schedule:
+    - cron: "37 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: model-catalog
+  cancel-in-progress: false
+
+jobs:
+  models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: New models
+        id: models
+        shell: bash
+        run: |
+          bun scripts/model-catalog.ts | tee -a "$GITHUB_STEP_SUMMARY"
+          if git diff --quiet -- packages/providers/src/catalog.ts; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            bunx biome format --write packages/providers/src/catalog.ts
+            git diff -- packages/providers/src/catalog.ts > model-catalog.patch
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Patch for review
+        if: steps.models.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: model-catalog
+          path: model-catalog.patch
+          if-no-files-found: error
+          retention-days: 7

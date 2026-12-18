@@ -5,7 +5,7 @@ Last updated 2026-12-18. Code changes, with dates and reasons, are in [MODIFICAT
 
 ## What it is
 
-Wyrd-OS is a fork of agentes.chat 0.1.8: a team chat where people and AI agents work together. It adds three
+Wyrd-OS is a fork of agentes.chat 0.1.31: a team chat where people and AI agents work together. It adds three
 things on top:
 
 - **The Chief of Staff**: the workspace's general assistant, called "the right hand" in the code
@@ -28,6 +28,10 @@ Changes go straight to `main`, with no pull requests. Every push runs CI (`ci.ym
   when versions or hashes change. Download the `cli-pins` artifact from a trusted `main` run, review the diff
   and hashes, then use `git apply --check cli-pins.patch` and `git apply cli-pins.patch` on a clean checkout.
   Run `bun test packages/providers/test/cli-pins.test.ts` before committing. Nothing is applied automatically.
+- **Model catalog** also offers a daily patch (`model-catalog.patch`). Verify each price and tier against
+  the provider before applying it. **Geometry baseline** includes `geometry-baseline.patch` in the weekly
+  report. `--prune-for-review` drops only entries no longer seen in a full run; new violations still fail.
+  Neither job can push branches or open PRs.
 - **Desktop bench** runs on Mondays and can also be started by hand. Each build uses a temporary updater
   key pair on its own runner and no update endpoints. Otherwise the app can replace itself with an upstream
   release during the 03:00–05:00 local update window. No release secrets are passed. These artifacts are
@@ -43,6 +47,8 @@ Changes go straight to `main`, with no pull requests. Every push runs CI (`ci.ym
 
 - **Where it's published:** `ghcr.io/thelaggingway/wyrd-os`, with tags `main`, `sha-<7 chars>` and versions.
   There is no `stable` tag yet.
+- **Version tags:** use `v<server version>-wyrd.<revision>` (for example, `v0.1.31-wyrd.1`). CI checks
+  the server version but leaves upstream's installer and native releases to the upstream repository.
 - **How it's built:** a two-stage `Dockerfile` of about 1.2 GB. The phone and desktop apps are left out, and the
   final stage holds only the server's production dependencies.
 - **Checking a build:** `gh run list -R thelaggingway/Wyrd-OS --workflow wyrd-image --commit <sha>`.
@@ -119,7 +125,7 @@ was never spent (two routine runs of @theo and @nina on `Coralbricks/deepseek-v4
 
 ### Taking a new upstream release
 
-Wyrd-OS is based on upstream v0.1.18 since 2026-11-28 (it was v0.1.8 before). To take the next one:
+Wyrd-OS is based on upstream v0.1.31 since 2026-12-18 (previously v0.1.18). To take the next server release:
 
 ```sh
 git remote add upstream https://github.com/agentes-chat/agentes-chat   # once; then
@@ -129,10 +135,23 @@ git fetch upstream --tags && git merge --no-ff v0.1.<n>
 
 Conflicts land where Wyrd-OS edits upstream files (the `Dockerfile`, `right-hand-prompt.ts`, the config schema,
 a few tests). Keep both sides. Upstream tests that name the right hand `@lodi` become `@chief`. Regenerate the
-operator contract with `UPDATE_OPERATOR_OPENAPI=1 bun test apps/server/test/operator.test.ts`, dry-run the
-branding (`bun brand/apply.ts`, then `git checkout -- packages apps`), and run the checks in `CLAUDE.md`. Then
+operator contract with `UPDATE_OPERATOR_OPENAPI=1 bun test apps/server/test/operator.test.ts`, then format it
+with `bunx biome format --write apps/server/test/operator-openapi.json`. Dry-run the branding with
+`bun brand/apply.ts` in a disposable copy of the merged tree, and run the checks in `CLAUDE.md`. Then
 test the image on a machine made from a snapshot before changing a live server, and read the release notes'
 "For operators" part: a release can change `docker-compose.yml`, which each server keeps its own copy of.
+
+Upgrading from v0.1.18 to [v0.1.31](https://github.com/agentes-chat/agentes-chat/releases/tag/v0.1.31):
+
+- Back up the database and files and test a restore before changing a live server. The image runs migrations
+  through `0468` on startup. Allow a quiet window: `0440` builds five indexes while writes to those tables
+  wait. `0467` grants `record_calls` to roles with `post`. Review role access before enabling calls.
+- Keep the server's own Compose overrides. The backup service now accepts optional `BACKUP_PART_SIZE`.
+  `SCREEN_JUDGMENTS` and `SCREEN_JUDGMENTS_ORGS` are obsolete. For a pooler that rejects the new connection
+  timeouts, set `DATABASE_STATEMENT_TIMEOUT_MS`, `DATABASE_LOCK_TIMEOUT_MS` and
+  `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` to `0`. See `.env.example` for the optional services.
+- Before merging future updates, check new scheduled jobs for upstream-only write permissions and keep the
+  desktop benchmark isolated from release signing and update endpoints.
 
 From v0.1.18 on:
 

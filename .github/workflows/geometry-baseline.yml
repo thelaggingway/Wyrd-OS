@@ -1,0 +1,60 @@
+name: Geometry baseline
+
+# Once a week, the geometry check over every screen in one run (`--prune`): CI's pull request runs lay the screens out
+# in four slices, and a slice can't tell that a baseline entry is gone, so fixed entries were never dropped. Entries
+# nothing hits any more are dropped from scripts/geometry/baseline.json.
+# Wyrd-OS (MODIFICATIONS.md): report fixes as a patch; new offenders still fail the run.
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: geometry-baseline
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      # As CI's web shards together (`test-web`): the same files, the same capture. A failed run reached fewer
+      # screens, and pruning after it would drop entries it never looked at, so the job stops there.
+      - name: Test (web and design system), saving every screen
+        timeout-minutes: 60
+        env:
+          GEOMETRY_OUT: ${{ runner.temp }}/geometry
+        run: |
+          cores=$(nproc)
+          workers=$(( cores * 3 / 4 )); [ "$workers" -ge 1 ] || workers=1
+          bun test --parallel="$workers" --preload ./scripts/geometry/capture.ts apps/web packages/ui 2>&1 | tee test.log
+      - name: Geometry over every screen, fixed entries dropped
+        id: geometry
+        timeout-minutes: 50
+        run: GEOMETRY_BROWSERS=$(nproc) bun run check:geometry "$RUNNER_TEMP/geometry" --prune-for-review --report geometry-report.md --text-size xs,xl
+      - name: Patch for review
+        if: always() && steps.geometry.outcome != 'skipped'
+        run: git diff -- scripts/geometry/baseline.json > geometry-baseline.patch
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: geometry-baseline-report
+          path: |
+            geometry-baseline.patch
+            geometry-report.md
+            test.log
+          if-no-files-found: ignore
+          retention-days: 7
