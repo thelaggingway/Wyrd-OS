@@ -104,7 +104,9 @@ was never spent (two routine runs of @theo and @nina on `Coralbricks/deepseek-v4
 
 ### Two ways to update a server
 
-1. **Image swap** (how wyrd-os-1 runs now). On the server:
+1. **Image swap** (how wyrd-os-1 runs now). Before changing the image, stop writes, back up PostgreSQL
+   and the files volume together, and save the matching `.env` and Compose files securely. Verify the backups
+   on a separate machine. Keep the server closed to writes until the upgrade passes its checks. On the server:
    ```sh
    cd /opt/wyrd-os
    sudo cp .env .env.wyrdN          # rollback copy; N goes up by one each deploy
@@ -112,9 +114,12 @@ was never spent (two routine runs of @theo and @nina on `Coralbricks/deepseek-v4
    sudo docker compose pull agentes && sudo docker compose up -d agentes
    sudo docker compose ps agentes   # wait for "(healthy)"
    ```
-   To roll back, copy the saved `.env.wyrdN` back to `.env` and run `docker compose up -d agentes` again.
-   Migrations run when the app boots. Check the disk with `df -h /data` first, and remove old images when it gets
-   full.
+   Migrations run when the app boots. **Changing the image back alone is not a rollback once migrations
+   have run.** The v0.1.18 boot guard rejects a v0.1.31 database (453 migrations instead of 360). Stop the
+   app, keep the upgraded data intact, and restore the pre-upgrade dump into a separate empty database and
+   the matching files into a separate volume. Point the saved configuration at the restored pair and start
+   the old image. Verify sign-in, workspace data and a file download before reopening access. If writes
+   resumed after the backup, reconcile them first: restoring the old snapshot alone would lose them.
 2. **`deploy/deploy.sh`** (tested on `wyrd-os-test`, not yet used on wyrd-os-1). It needs a git checkout plus
    `AGENTES_IMAGE=agentes:current` and `RUN_MIGRATIONS_ON_BOOT=false` in `.env`. Run it as
    `DEPLOY_IMAGE=ghcr.io/thelaggingway/wyrd-os:sha-<7> bash deploy/deploy.sh <full sha>`. It migrates, swaps the
@@ -146,6 +151,8 @@ Upgrading from v0.1.18 to [v0.1.31](https://github.com/agentes-chat/agentes-chat
 - Back up the database and files and test a restore before changing a live server. The image runs migrations
   through `0468` on startup. Allow a quiet window: `0440` builds five indexes while writes to those tables
   wait. `0467` grants `record_calls` to roles with `post`. Review role access before enabling calls.
+- `0398` stops the Chief of Staff's old weekly check and notifies its creator once. The weekly card or
+  daily summary replaces it. This is separate from the Librarian's nightly wiki update and weekly tidy.
 - Keep the server's own Compose overrides. The backup service now accepts optional `BACKUP_PART_SIZE`.
   `SCREEN_JUDGMENTS` and `SCREEN_JUDGMENTS_ORGS` are obsolete. For a pooler that rejects the new connection
   timeouts, set `DATABASE_STATEMENT_TIMEOUT_MS`, `DATABASE_LOCK_TIMEOUT_MS` and
@@ -165,7 +172,8 @@ From v0.1.18 on:
 
 Upstream's backup profile is in `deploy/backup`. wyrd-os-1 instead runs a small `localbackup` service from
 `docker-compose.override.yml`, which exists only on that machine. It runs a daily `pg_dump` into `/data/backups`
-and keeps 7 days. The compose file from before it was added is saved as `.prebackup`. Neither backup copies files
+and keeps 7 days. The dump does not contain Drive file bytes. The compose file from before it was added is
+saved as `.prebackup`. Neither backup copies files
 off the machine.
 
 ## Sleeping and waking (InstaBox)
