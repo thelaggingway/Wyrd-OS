@@ -146,8 +146,13 @@ with `bunx biome format --write apps/server/test/operator-openapi.json`. Dry-run
 test the image on a machine made from a snapshot before changing a live server, and read the release notes'
 "For operators" part: a release can change `docker-compose.yml`, which each server keeps its own copy of.
 
-Upgrading from v0.1.18 to [v0.1.31](https://github.com/agentes-chat/agentes-chat/releases/tag/v0.1.31):
+Upgrading to [v0.1.31](https://github.com/agentes-chat/agentes-chat/releases/tag/v0.1.31):
 
+- Check the running image and migration count, not just the last release merged into the fork. The demo copy
+  tested on 2026-12-18 ran v0.1.8 (`sha-4a62c9b`, 304 migrations), not v0.1.18 (360). It upgraded directly
+  to `sha-de729cb` (453). Both old builds refuse that database. For a server still on v0.1.8, include the
+  Compose changes below, especially the `speech-local` volume, and review PostgreSQL's new `shm_size: 1gb`
+  before the maintenance window: applying that setting recreates the database container.
 - Back up the database and files and test a restore before changing a live server. The image runs migrations
   through `0468` on startup. Allow a quiet window: `0440` builds five indexes while writes to those tables
   wait. `0467` grants `record_calls` to roles with `post`. Review role access before enabling calls.
@@ -171,10 +176,16 @@ From v0.1.18 on:
 ### Backups
 
 Upstream's backup profile is in `deploy/backup`. wyrd-os-1 instead runs a small `localbackup` service from
-`docker-compose.override.yml`, which exists only on that machine. It runs a daily `pg_dump` into `/data/backups`
-and keeps 7 days. The dump does not contain Drive file bytes. The compose file from before it was added is
-saved as `.prebackup`. Neither backup copies files
-off the machine.
+`docker-compose.override.yml`, which exists only on that machine. It checks hourly while running for a daily
+`pg_dump` in `/data/backups` and keeps about a week. The dump does not contain Drive file bytes and stays on
+the same machine. The compose file from before the service was added is saved as `.prebackup`.
+
+On a cold boot the first dump can fail with `Connection refused` before PostgreSQL is ready. A running
+`localbackup` container or an empty temporary file is not proof of a backup. Check `docker compose ps postgres`
+for health and `docker compose logs --tail 20 localbackup` for failures. If today's dump is missing, restart
+`localbackup` after PostgreSQL is healthy rather than waiting an hour. Verify the completed `.dump` by restoring
+it into an empty test database. For an upgrade, always take a fresh dump with writes stopped and save the
+matching files volume, even if today's scheduled dump succeeded.
 
 ## Sleeping and waking (InstaBox)
 
