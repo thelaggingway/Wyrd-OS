@@ -233,7 +233,7 @@ jobs:
 
       # Wyrd-OS (MODIFICATIONS.md): benchmark packages exercise signing without access to release secrets.
       - &bench-key
-        name: Temporary benchmark updater key
+        name: Isolate the benchmark from release updates
         id: bench_key
         if: inputs.benchmark
         shell: bash
@@ -242,6 +242,13 @@ jobs:
           umask 077
           key="$RUNNER_TEMP/bench-updater.key"
           bun run tauri signer generate --ci --write-keys "$key" > /dev/null
+          bun -e '
+            const path = "src-tauri/tauri.native.conf.json";
+            const config = await Bun.file(path).json();
+            const pubkey = (await Bun.file(process.argv[1]).text()).trim();
+            config.plugins = { ...config.plugins, updater: { pubkey, endpoints: [] } };
+            await Bun.write(path, JSON.stringify(config));
+          ' "$key.pub"
           echo "path=$key" >> "$GITHUB_OUTPUT"
 
       # The updater key is always required. Signing and notarization (Developer ID .p12 + App Store Connect API
