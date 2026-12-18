@@ -300,14 +300,14 @@ describe("Skills, a page of its own", () => {
     expect(calls(state, "skills.saveDraft")[0]?.[0]).toMatchObject({ personal: true, agentIds: [] });
     expect(screen().getByText("Reembolsos está pronta. Ensine a um agente na página dela.")).toBeTruthy();
     // Theirs to change.
-    expect(within(one()).getByRole("textbox", { name: "Pedir ao Lodi" })).toBeTruthy();
+    expect(within(one()).getByRole("textbox", { name: "Pedir ao Chief of Staff" })).toBeTruthy();
     cleanup();
 
     await page(`/${review?.id}`, state, api);
     expect(one().querySelector("h1")?.textContent).toBe("Revisão de PR");
     expect(within(one()).queryByRole("button", { name: "Ensinar a outro agente" })).toBeNull();
     expect(within(strip()).queryByRole("button", { name: "Mudar" })).toBeNull();
-    expect(within(one()).queryByRole("textbox", { name: "Pedir ao Lodi" })).toBeNull();
+    expect(within(one()).queryByRole("textbox", { name: "Pedir ao Chief of Staff" })).toBeNull();
     expect(within(one()).queryByRole("radiogroup", { name: "Ler ou editar" })).toBeNull();
     const its = await openMenu(within(one()).getByRole("button", { name: "Mais ações" }));
     expect(
@@ -474,13 +474,13 @@ describe("a skill's page", () => {
     const { state, api, care } = await seeded();
     await page(`/${care.id}`, state, api);
     const ask = async () => {
-      await type(within(one()).getByRole("textbox", { name: "Pedir ao Lodi" }), "Assine como Suporte");
+      await type(within(one()).getByRole("textbox", { name: "Pedir ao Chief of Staff" }), "Assine como Suporte");
       await click(within(one()).getByRole("button", { name: "Pedir" }));
       await settle(8);
-      return within(one()).getByRole("region", { name: "O Lodi propõe uma mudança" });
+      return within(one()).getByRole("region", { name: "O Chief of Staff propõe uma mudança" });
     };
     await click(within(await ask()).getByRole("button", { name: "Descartar" }));
-    expect(within(one()).queryByRole("region", { name: "O Lodi propõe uma mudança" })).toBeNull();
+    expect(within(one()).queryByRole("region", { name: "O Chief of Staff propõe uma mudança" })).toBeNull();
     expect(calls(state, "skills.saveText")).toEqual([]);
 
     await click(within(await ask()).getByRole("button", { name: "Editar antes" }));
@@ -500,10 +500,10 @@ describe("a skill's page", () => {
   test("Pedir ao Lodi › Aplicar refused as changed meanwhile: the diff is against the new version, and applying again works", async () => {
     const { state, api, care } = await seeded();
     await page(`/${care.id}`, state, api);
-    await type(within(one()).getByRole("textbox", { name: "Pedir ao Lodi" }), "Assine como Suporte");
+    await type(within(one()).getByRole("textbox", { name: "Pedir ao Chief of Staff" }), "Assine como Suporte");
     await click(within(one()).getByRole("button", { name: "Pedir" }));
     await settle(8);
-    const card = () => within(one()).getByRole("region", { name: "O Lodi propõe uma mudança" });
+    const card = () => within(one()).getByRole("region", { name: "O Chief of Staff propõe uma mudança" });
     await api.skills.undoUpdate?.(ORG_ID, care.id);
     await click(within(card()).getByRole("button", { name: `Aplicar como v${care.version + 1}` }));
     await settle(8);
@@ -514,7 +514,7 @@ describe("a skill's page", () => {
       version: care.version + 1,
       words: "Assine como Suporte",
     });
-    expect(within(one()).queryByRole("region", { name: "O Lodi propõe uma mudança" })).toBeNull();
+    expect(within(one()).queryByRole("region", { name: "O Chief of Staff propõe uma mudança" })).toBeNull();
   });
 
   test("Ler / Editar: the text beside its preview, one save bar, Salvar como vN with Desfazer; a skill changed meanwhile says so", async () => {
@@ -535,7 +535,7 @@ describe("a skill's page", () => {
     await click(within(modes).getByRole("radio", { name: "Ler" }));
     expect(screen().getByRole("region", { name: "Alterações não salvas" })).toBeTruthy();
     // One change at a time: Lodi's "Editar antes" would replace the unsaved text, so his box waits for Salvar or Descartar.
-    expect(within(one()).queryByRole("textbox", { name: "Pedir ao Lodi" })).toBeNull();
+    expect(within(one()).queryByRole("textbox", { name: "Pedir ao Chief of Staff" })).toBeNull();
     await click(within(modes).getByRole("radio", { name: "Editar" }));
     expect((within(one()).getByRole("textbox", { name: "Texto" }) as HTMLTextAreaElement).value).toContain("claro");
 

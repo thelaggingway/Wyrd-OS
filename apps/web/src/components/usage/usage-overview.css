@@ -585,19 +585,22 @@
 .uso-parts li[data-dim] {
   opacity: 0.4;
 }
+.uso-parts__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .uso-parts__lead {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+  vertical-align: middle;
+  translate: 0 calc(0.5ex - var(--cap-top) + var(--cap-mid));
+  margin-inline-end: var(--space-2);
 }
 .uso-parts__lead i {
   width: 10px;
   height: 10px;
   border-radius: var(--radius-cut);
-}
-.uso-parts__name {
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 /* A name with no space (a model's raw id) is not words: it fills each line, never leaving its first part alone. */
 .uso-parts__name[data-raw] {

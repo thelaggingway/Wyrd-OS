@@ -99,6 +99,8 @@ jobs:
             backend:
               - "apps/server/**"
               - "install.sh"
+              - "scripts/isolation-vm.sh"
+              - ".github/workflows/ci.yml"
             # The layout check runs in the web tests' job, so a change to its rules alone must run that job too.
             web:
               - "apps/web/**"
@@ -670,6 +672,10 @@ jobs:
         with:
           path: ~/isolation-image
           key: isolation-image-${{ matrix.leg }}-${{ hashFiles('scripts/isolation-vm.sh') }}
+          # Wyrd-OS (MODIFICATIONS.md): reuse the other guest's Kotlin cache if Maven throttled this one.
+          restore-keys: isolation-image-${{ matrix.leg == 'ubuntu' && 'debian13' || 'ubuntu' }}-${{ hashFiles('scripts/isolation-vm.sh') }}
+      - name: Keep only this guest's disk image
+        run: rm -f ~/isolation-image/${{ matrix.leg == 'ubuntu' && 'debian13' || 'ubuntu' }}.qcow2
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           distribution: temurin

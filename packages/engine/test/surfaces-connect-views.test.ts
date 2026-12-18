@@ -336,7 +336,7 @@ describe("approval pages", () => {
     expect([shown.approval.id, shown.approval.canDecide, shown.agent, shown.surface]).toEqual([
       asked.id,
       true,
-      "Lodi",
+      "Chief of Staff",
       "Example Chat",
     ]);
 

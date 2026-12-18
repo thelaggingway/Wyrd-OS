@@ -177,7 +177,7 @@ describe("a page for the Vault", () => {
     expect(opened.view).toMatchObject({ kind: "secret", title: "Digite OpenAI em sigilo" });
     const session = await surfaceViewSession(f.db, opened.session);
     expect(await viewSecretPage(f.db, session)).toMatchObject({
-      draft: { kind: "key", keyName: "MY_OPENAI_API_KEY", canTeam: true, agents: ["Lodi"] },
+      draft: { kind: "key", keyName: "MY_OPENAI_API_KEY", canTeam: true, agents: ["Chief of Staff"] },
       request: null,
       surface: "Example Chat",
       backUrl: "https://chat.example.com/open?text=",

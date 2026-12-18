@@ -393,8 +393,8 @@ describe("push delivery", () => {
     ]);
     // Its face over its words, in place of the app's icon (ADR 0071, addendum of 2026-12-10).
     expect(push.sent.map((p) => [p.from?.kind, p.from?.name, p.from?.line])).toEqual([
-      ["agent", "Lodi", undefined],
-      ["agent", "Lodi", undefined],
+      ["agent", "Chief of Staff", undefined],
+      ["agent", "Chief of Staff", undefined],
     ]);
     // Reading the conversation takes it out of the inbox, as it does an agent's reply there.
     const [row] = await f.db.select().from(schema.notifications).where(eq(schema.notifications.userId, bia.id));

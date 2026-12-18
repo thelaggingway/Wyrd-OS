@@ -380,7 +380,7 @@ export function registerAgentTools(deps: AppsToolDeps, p: AppPrincipal, tool: Re
     {
       scope: "manage",
       title: "Create an agent",
-      description: `Creates an agent owned by ${p.personName}, with any of its settings. An agent with the same name comes back as existing: true, unchanged.`,
+      description: `Creates an agent for ${p.personName} with the given settings. A same-name agent returns unchanged with existing: true.`,
       input: z
         .object({
           name: named(80),
