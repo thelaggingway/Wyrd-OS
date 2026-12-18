@@ -614,15 +614,15 @@ jobs:
   secrets:
     name: Secret scan and boundaries
     runs-on: ubuntu-latest
-    # main's whole-history scan passed 4.5 minutes on 2026-11-13 and grows with every migration snapshot.
-    timeout-minutes: 15
+    # Wyrd-OS (MODIFICATIONS.md): fetching and scanning all history exceeded 15 minutes after v0.1.31.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       # Bun first: the boundaries check below still runs when the scan fails.
       - *setup-bun
-      # main and a release tag scan the whole history (about five minutes); a branch or a pull request scans the
+      # main and a release tag scan the whole history; a branch or a pull request scans the
       # commits it adds to main, which main's own runs have already scanned up to there. HEAD is named because
       # gitleaks' default is every ref, and the full checkout fetches every branch: an unmerged branch's
       # made-up test token would turn main red, while that branch's own run is where it belongs.
