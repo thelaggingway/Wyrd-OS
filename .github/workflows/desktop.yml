@@ -42,6 +42,9 @@ on:
         default: false
   workflow_call:
     inputs:
+      benchmark:
+        type: boolean
+        default: false
       release:
         type: string
         default: none
@@ -80,11 +83,10 @@ jobs:
           fetch-depth: 0
           ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
 
-      # A profiling build is for a test Mac, never for people: it keeps its symbols and opens the web inspector.
-      - name: A profiling build is never a release
-        if: ${{ inputs.profiling && inputs.release != 'none' }}
+      - name: Profiling and benchmark builds are never releases
+        if: ${{ (inputs.profiling || inputs.benchmark) && inputs.release != 'none' }}
         run: |
-          echo "::error::A profiling build is built only with release = none"
+          echo "::error::Profiling and benchmark builds require release = none"
           exit 1
 
       # Before any build, so a failed bump costs no build minutes.
@@ -229,6 +231,19 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
+      # Wyrd-OS (MODIFICATIONS.md): benchmark packages exercise signing without access to release secrets.
+      - &bench-key
+        name: Temporary benchmark updater key
+        id: bench_key
+        if: inputs.benchmark
+        shell: bash
+        working-directory: apps/desktop
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/bench-updater.key"
+          bun run tauri signer generate --ci --write-keys "$key" > /dev/null
+          echo "path=$key" >> "$GITHUB_OUTPUT"
+
       # The updater key is always required. Signing and notarization (Developer ID .p12 + App Store Connect API
       # key) are optional (ADR 0036 §10): with all six Apple secrets the app is signed and notarized; with none,
       # it is ad-hoc signed and the first open asks for "Open Anyway"; some but not all is a mistake.
@@ -242,7 +257,7 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ steps.bench_key.outputs.path || secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
           if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             echo "::error::Secret TAURI_SIGNING_PRIVATE_KEY is missing"
@@ -377,7 +392,7 @@ jobs:
         if: ${{ steps.signing.outputs.apple != 'true' }}
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ steps.bench_key.outputs.path || secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           CARGO_PROFILE_RELEASE_STRIP: ${{ inputs.profiling && 'false' || 'true' }}
           CARGO_PROFILE_RELEASE_DEBUG: ${{ inputs.profiling && 'line-tables-only' || 'false' }}
@@ -490,6 +505,7 @@ jobs:
           workspaces: apps/desktop/src-tauri -> target
 
       - run: bun install --frozen-lockfile
+      - *bench-key
 
       # Tauri's sidecar name: `<name>-<target triple>.exe`.
       - name: Compile the runner
@@ -555,7 +571,7 @@ jobs:
       - name: Build the app (NSIS)
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ steps.bench_key.outputs.path || secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: apps/desktop
@@ -646,6 +662,7 @@ jobs:
           workspaces: apps/desktop/src-tauri -> target
 
       - run: bun install --frozen-lockfile
+      - *bench-key
 
       - name: Compile the runner
         shell: bash
@@ -699,7 +716,7 @@ jobs:
       - name: Build the app (AppImage, deb)
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ steps.bench_key.outputs.path || secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # linuxdeploy's patchelf, except on the two sidecars: they keep their bytes in the AppImage too.
           PATCHELF: ${{ github.workspace }}/apps/desktop/scripts/patchelf-keep-sidecars.sh

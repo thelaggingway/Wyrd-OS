@@ -1,7 +1,7 @@
 # Wyrd-OS runbook
 
 How Wyrd-OS is built, deployed, updated, woken and tested. It covers what is in the repository and what isn't.
-Last updated 2026-11-27. Code changes, with dates and reasons, are in [MODIFICATIONS.md](../../MODIFICATIONS.md).
+Last updated 2026-12-18. Code changes, with dates and reasons, are in [MODIFICATIONS.md](../../MODIFICATIONS.md).
 
 ## What it is
 
@@ -20,6 +20,23 @@ goes to Open questions marked "(unconfirmed)".
 
 Changes go straight to `main`, with no pull requests. Every push runs CI (`ci.yml`) and builds an image
 (`wyrd-image.yml`).
+
+## Maintenance workflows
+
+- **CLI pins** checks vendor releases daily with read-only repository access. Instead of opening a PR as
+  upstream does (ADR 0228 §6), it lists changes in the run summary and uploads `cli-pins.patch` for seven days
+  when versions or hashes change. Download the `cli-pins` artifact from a trusted `main` run, review the diff
+  and hashes, then use `git apply --check cli-pins.patch` and `git apply cli-pins.patch` on a clean checkout.
+  Run `bun test packages/providers/test/cli-pins.test.ts` before committing. Nothing is applied automatically.
+- **Desktop bench** runs on Mondays and can also be started by hand. Each build uses a temporary updater
+  key on its own runner. No release secrets are passed. A warning that this key differs from the app's
+  public key is expected: these artifacts are for measurement only, never for distribution. The separate
+  **Desktop** release workflow still needs the real signing keys (ADR 0036).
+- **CLA** reads `signatures/version1/cla.json` on the separate `cla-signatures` branch (ADR 0180).
+  Preserve that branch across upstream updates. GitHub blocks `pull_request_target` by default on public
+  repositories. If a run says **Startup failure**, check its annotations. Only `.github/workflows/cla.yml`
+  needs that event; it uses PR metadata, never a checkout of contributor code. To start a fresh check,
+  apply the `cla` label to the open PR.
 
 ## The image
 

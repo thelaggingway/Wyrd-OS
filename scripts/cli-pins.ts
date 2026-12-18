@@ -4,8 +4,7 @@
  * release: the version, and each system's build with its hash. The vendor's own hash where it publishes one (Claude
  * Code's manifest, Codex's, OpenCode's and MinGit's release assets, the Antigravity CLI's manifests per platform, the
  * ones its installers read, the Devin CLI's manifest); otherwise the build is downloaded and hashed here (Cursor's, Grok Build's). Prints what
- * changed; with nothing new it leaves the file as it is. The `cli-pins` workflow runs it daily and opens a pull
- * request with the change, never merged by itself.
+ * changed; with nothing new it leaves the file as it is. The `cli-pins` workflow runs it daily for human review.
  *
  *   bun scripts/cli-pins.ts            rewrite the file
  *   bun scripts/cli-pins.ts --check    say what is new, change nothing (exit 1 when something is)
@@ -236,10 +235,11 @@ async function devin(): Promise<CliPin> {
 }
 
 /** Git for Windows' portable build (MinGit), Claude Code's shell on Windows: its release assets' sha256. */
-async function git(): Promise<CliPin> {
-  const r = await release("git-for-windows/git");
-  const version = /^v(\d+\.\d+\.\d+)\.windows\.\d+$/.exec(r.tag)?.[1];
-  if (!version) throw new Error(`git: unexpected tag "${r.tag}"`);
+export function minGitPin(r: Awaited<ReturnType<typeof release>>): CliPin {
+  const tag = /^v(\d+\.\d+\.\d+)\.windows\.([1-9]\d*)$/.exec(r.tag);
+  if (!tag?.[1]) throw new Error(`git: unexpected tag "${r.tag}"`);
+  // Wyrd-OS (MODIFICATIONS.md): only the first Windows build omits its revision from the archive name.
+  const version = tag[2] === "1" ? tag[1] : `${tag[1]}.${tag[2]}`;
   const builds: CliPin["builds"] = {};
   for (const [platform, name] of [
     ["win32-x64", `MinGit-${version}-64-bit.zip`],
@@ -307,31 +307,33 @@ const FETCHERS: Record<PinCli, () => Promise<CliPin>> = {
   grok,
   antigravity,
   devin,
-  git,
+  git: async () => minGitPin(await release("git-for-windows/git")),
 };
 
-const check = process.argv.includes("--check");
-let source = readFileSync(FILE, "utf8");
-const changed: string[] = [];
-for (const [cli, fetchPin] of Object.entries(FETCHERS) as [PinCli, () => Promise<CliPin>][]) {
-  let next: CliPin;
-  try {
-    next = await fetchPin();
-  } catch (err) {
-    console.error(`${cli}: kept ${CLI_PINS[cli].version} (${err instanceof Error ? err.message : String(err)})`);
-    continue;
+if (import.meta.main) {
+  const check = process.argv.includes("--check");
+  let source = readFileSync(FILE, "utf8");
+  const changed: string[] = [];
+  for (const [cli, fetchPin] of Object.entries(FETCHERS) as [PinCli, () => Promise<CliPin>][]) {
+    let next: CliPin;
+    try {
+      next = await fetchPin();
+    } catch (err) {
+      console.error(`${cli}: kept ${CLI_PINS[cli].version} (${err instanceof Error ? err.message : String(err)})`);
+      continue;
+    }
+    if (JSON.stringify(next) === JSON.stringify(CLI_PINS[cli])) continue;
+    changed.push(`${cli} ${CLI_PINS[cli].version} → ${next.version}`);
+    // Each entry starts at `  <cli>: {` and ends at the first `  },` at its own depth.
+    const start = source.indexOf(`\n  ${cli}: {\n`);
+    const end = source.indexOf("\n  },", start + 1);
+    if (start < 0 || end < 0) throw new Error(`${cli}: its entry isn't where it should be`);
+    source = `${source.slice(0, start + 1)}${render(cli, next)}${source.slice(end + "\n  },".length)}`;
   }
-  if (JSON.stringify(next) === JSON.stringify(CLI_PINS[cli])) continue;
-  changed.push(`${cli} ${CLI_PINS[cli].version} → ${next.version}`);
-  // Each entry starts at `  <cli>: {` and ends at the first `  },` at its own depth.
-  const start = source.indexOf(`\n  ${cli}: {\n`);
-  const end = source.indexOf("\n  },", start + 1);
-  if (start < 0 || end < 0) throw new Error(`${cli}: its entry isn't where it should be`);
-  source = `${source.slice(0, start + 1)}${render(cli, next)}${source.slice(end + "\n  },".length)}`;
+  // The address constants above the list stay as they were; the entries carry their own.
+  if (changed.length) {
+    console.log(changed.join("\n"));
+    if (check) process.exit(1);
+    writeFileSync(FILE, source);
+  } else console.log("every pin is current");
 }
-// The address constants above the list stay as they were; the entries carry their own.
-if (changed.length) {
-  console.log(changed.join("\n"));
-  if (check) process.exit(1);
-  writeFileSync(FILE, source);
-} else console.log("every pin is current");
